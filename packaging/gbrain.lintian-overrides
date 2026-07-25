@@ -1,0 +1,3 @@
+# bun --compile stores the application entrypoint and virtual filesystem in ELF
+# data that GNU strip removes. A stripped binary falls back to Bun CLI mode.
+gbrain: unstripped-binary-or-object [usr/bin/gbrain]
