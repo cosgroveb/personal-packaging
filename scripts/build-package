@@ -5,10 +5,10 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 PACKAGE_NAME="gbrain"
 UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/garrytan/gbrain.git}"
-UPSTREAM_REF="${UPSTREAM_REF:-c44cdb52b1ced1a7726c3e2be099cbba6ed25ff4}"
-EXPECTED_UPSTREAM_VERSION="${EXPECTED_UPSTREAM_VERSION:-0.42.65.0}"
+UPSTREAM_REF="${UPSTREAM_REF:-baf304c816b9a00d65ee5983e0801a4f5a123294}"
+EXPECTED_UPSTREAM_VERSION="${EXPECTED_UPSTREAM_VERSION:-0.60.453.0}"
 PACKAGE_REVISION="${PACKAGE_REVISION:-1}"
-BUN_VERSION="${BUN_VERSION:-1.3.13}"
+BUN_VERSION="${BUN_VERSION:-1.4.4}"
 
 default_suite() {
   local suite
@@ -58,6 +58,7 @@ require_command gzip
 require_command head
 require_command install
 require_command md5sum
+require_command node
 require_command sed
 require_command sort
 require_command tr
@@ -114,8 +115,13 @@ fi
   test/thin-client-routing-audit.test.ts)
 (cd "$SRC_DIR" && bun test --max-concurrency=1 --timeout=60000 \
   test/doctor-remote.serial.test.ts)
+(cd "$SRC_DIR/admin" && bun install --frozen-lockfile --ignore-scripts)
+(cd "$SRC_DIR" && bun run build:admin)
 (cd "$SRC_DIR" && bun run build)
 (cd "$SRC_DIR" && bun run check:wasm)
+(cd "$SRC_DIR" && bun scripts/native/verify.ts)
+(cd "$SRC_DIR" && bun scripts/native/compiled-smoke.ts --binary bin/gbrain)
+(cd "$SRC_DIR" && bun scripts/native/cli-persistence-smoke.ts --binary bin/gbrain)
 
 install -D -m 0755 "$SRC_DIR/bin/gbrain" "$PKG_DIR/usr/bin/gbrain"
 install -D -m 0644 "$SRC_DIR/README.md" "$PKG_DIR/usr/share/doc/gbrain/README.md"

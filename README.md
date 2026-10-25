@@ -5,10 +5,10 @@ Private binary Debian packaging for
 
 This repository pins:
 
-- GBrain `0.42.65.0`
-- upstream commit `c44cdb52b1ced1a7726c3e2be099cbba6ed25ff4`
+- GBrain `0.60.453.0`
+- upstream commit `baf304c816b9a00d65ee5983e0801a4f5a123294`
 - package revision `1`
-- Bun `1.3.13`
+- Bun `1.4.4`
 
 It builds packages for Debian 12 Bookworm, Debian 13 Trixie, Debian Sid, and
 Ubuntu 24.04 Noble on `amd64` and `arm64`.
@@ -19,49 +19,50 @@ Download and verify all release assets before installing the package for the
 local suite and architecture:
 
 ```sh
-mkdir gbrain-deb-0.42.65.0
-gh release download v0.42.65.0 \
+mkdir gbrain-deb-0.60.453.0
+gh release download v0.60.453.0 \
   --repo cosgroveb/gbrain-deb \
-  --dir gbrain-deb-0.42.65.0
-(cd gbrain-deb-0.42.65.0 && sha256sum -c SHA256SUMS)
-sudo apt install ./gbrain-deb-0.42.65.0/gbrain_0.42.65.0-1.noble_arm64.deb
+  --dir gbrain-deb-0.60.453.0
+(cd gbrain-deb-0.60.453.0 && sha256sum -c SHA256SUMS)
+sudo apt install ./gbrain-deb-0.60.453.0/gbrain_0.60.453.0-1.noble_arm64.deb
 ```
 
 Replace `noble_arm64` with one of the published suite and architecture pairs.
-Package metadata uses Debian version `0.42.65.0-1~<suite>` even though release
-filenames use `0.42.65.0-1.<suite>`.
+Package metadata uses Debian version `0.60.453.0-1~<suite>` even though release
+filenames use `0.60.453.0-1.<suite>`.
 
 ## Build locally
 
-Local builds require `git`, `dpkg-deb`, `gzip`, and `mise`. Install Bun `1.3.13`
-with mise, then run:
+Local builds require `git`, `dpkg-deb`, `gzip`, Node.js, and `mise`. Install
+Bun `1.4.4` with mise, then run:
 
 ```sh
-mise install bun@1.3.13
-mise exec bun@1.3.13 -- env SUITE=noble scripts/build-package
+mise install bun@1.4.4
+mise exec bun@1.4.4 -- env SUITE=noble scripts/build-package
 ```
 
 The Noble arm64 package is written to:
 
 ```text
-dist/gbrain_0.42.65.0-1.noble_arm64.deb
+dist/gbrain_0.60.453.0-1.noble_arm64.deb
 ```
 
 Verify it with:
 
 ```sh
 scripts/verify-package \
-  dist/gbrain_0.42.65.0-1.noble_arm64.deb \
-  0.42.65.0 1 noble arm64 1.3.13
-dpkg-deb -I dist/gbrain_0.42.65.0-1.noble_arm64.deb
-dpkg-deb -c dist/gbrain_0.42.65.0-1.noble_arm64.deb
+  dist/gbrain_0.60.453.0-1.noble_arm64.deb \
+  0.60.453.0 1 noble arm64 1.4.4
+dpkg-deb -I dist/gbrain_0.60.453.0-1.noble_arm64.deb
+dpkg-deb -c dist/gbrain_0.60.453.0-1.noble_arm64.deb
 ```
 
 The builder fetches the exact upstream commit, verifies `package.json`, installs
-the frozen lockfile with lifecycle scripts disabled, runs the selected upstream
-checks, and compiles one standalone executable. Lifecycle scripts stay disabled
-because upstream postinstall can run `gbrain apply-migrations` through an older
-executable found on `PATH`.
+the frozen lockfiles with lifecycle scripts disabled, runs the selected upstream
+checks, rebuilds the admin UI, and compiles one standalone executable. It verifies
+embedded native locks and persistent writes with that executable. Lifecycle
+scripts stay disabled because upstream postinstall can run
+`gbrain apply-migrations` through an older executable found on `PATH`.
 
 ## Package contents
 
@@ -80,8 +81,10 @@ setup. Managed client configuration belongs outside this repository.
 
 This is a private binary-only package, not a Debian archive source package.
 Vendored JavaScript dependencies and the compiled Bun runtime are intentional.
-Bun `1.3.13` does not produce a PIE or apply Debian RELRO and BINDNOW linker
-flags. The executable also stays unstripped because GNU strip removes Bun's
+Lintian's embedded-library overrides cover libjpeg in Bun and libxml2 in
+PGLite's WebAssembly module. Bun `1.4.4` also produces the existing PIE,
+RELRO and BINDNOW hardening findings.
+The executable stays unstripped because GNU strip removes Bun's
 embedded application marker and makes the file run as the Bun CLI.
 
 ## GitHub Actions
@@ -94,7 +97,7 @@ Release:
 ```sh
 gh workflow run build-debs.yml \
   --repo cosgroveb/gbrain-deb \
-  -f upstream_ref=c44cdb52b1ced1a7726c3e2be099cbba6ed25ff4 \
+  -f upstream_ref=baf304c816b9a00d65ee5983e0801a4f5a123294 \
   -f package_revision=1
 run_id="$(gh run list \
   --repo cosgroveb/gbrain-deb \
@@ -108,8 +111,8 @@ gh run watch "$run_id" --repo cosgroveb/gbrain-deb --exit-status
 After the complete manual matrix passes, tag the same package commit:
 
 ```sh
-git tag -a v0.42.65.0 -m "Release GBrain 0.42.65.0 packages"
-git push upstream v0.42.65.0
+git tag -a v0.60.453.0 -m "Release GBrain 0.60.453.0 packages"
+git push upstream v0.60.453.0
 ```
 
 The tag run repeats all eight builds. It publishes the packages and
