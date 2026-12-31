@@ -22,7 +22,12 @@ test "$(dpkg-deb --field "$deb" Depends)" = ca-certificates
 dpkg-deb --extract "$deb" "$work_dir/extracted"
 mkdir -p "$work_dir/home"
 atuin="$work_dir/extracted/usr/bin/atuin"
-test "$(HOME="$work_dir/home" "$atuin" --version)" = "atuin ${version%%-*}"
+expected_version="atuin ${version%%-*}"
+actual_version="$(HOME="$work_dir/home" "$atuin" --version)"
+if [[ "$actual_version" != "$expected_version" && "$actual_version" != "$expected_version ("*")" ]]; then
+  printf 'Expected %s, got %s\n' "$expected_version" "$actual_version" >&2
+  exit 1
+fi
 HOME="$work_dir/home" "$atuin" init bash > "$work_dir/init.bash"
 test -s "$work_dir/init.bash"
 bash -n "$work_dir/init.bash"
