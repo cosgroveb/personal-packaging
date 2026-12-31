@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+work_dir="$(mktemp -d)"
+trap 'rm -rf -- "$work_dir"' EXIT
+
+export ARCH="${ARCH:-$(dpkg --print-architecture)}"
+if [[ "$ARCH" != "$(dpkg --print-architecture)" ]]; then
+  printf 'Run the Atuin smoke test on %s or use make atuin build.\n' "$ARCH" >&2
+  exit 1
+fi
+
+dist_dir="${DIST_DIR:-$root_dir/dist}"
+DIST_DIR="$dist_dir" BUILD_DIR="$work_dir/build" "$root_dir/scripts/build-package" | tee "$work_dir/build.log"
+deb="$(tail -n 1 "$work_dir/build.log")"
+version="$(dpkg-deb --field "$deb" Version)"
+
+test "$(dpkg-deb --field "$deb" Package)" = atuin
+test "$(dpkg-deb --field "$deb" Architecture)" = "$ARCH"
+test "$(dpkg-deb --field "$deb" Depends)" = ca-certificates
+dpkg-deb --extract "$deb" "$work_dir/extracted"
+mkdir -p "$work_dir/home"
+atuin="$work_dir/extracted/usr/bin/atuin"
+test "$(HOME="$work_dir/home" "$atuin" --version)" = "atuin ${version%%-*}"
+HOME="$work_dir/home" "$atuin" init bash > "$work_dir/init.bash"
+test -s "$work_dir/init.bash"
+bash -n "$work_dir/init.bash"

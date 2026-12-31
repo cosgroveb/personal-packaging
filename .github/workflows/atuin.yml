@@ -1,0 +1,92 @@
+name: atuin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['atuin/v*']
+    paths: ['atuin/**', '.github/workflows/atuin.yml']
+  pull_request:
+    paths: ['atuin/**', '.github/workflows/atuin.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test ${{ matrix.suite }} ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [bookworm, trixie, sid, noble]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test in the target suite
+        env:
+          SUITE: ${{ matrix.suite }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          if [ "$SUITE" = noble ]; then
+            image=ubuntu:noble
+          else
+            image=debian:$SUITE
+          fi
+          mkdir -p atuin/dist
+          docker run --init --rm --platform "linux/$ARCH" \
+            -e SUITE -e ARCH -e DIST_DIR=/out \
+            -v "$PWD/atuin:/work:ro" -v "$PWD/atuin/dist:/out" \
+            "$image" bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates curl gzip
+              /work/scripts/test-package
+              packages=(/out/*.deb)
+              test "${#packages[@]}" -eq 1
+              dpkg -i "${packages[0]}"
+              test "$(dpkg-query -W -f="\${Version}" atuin)" = "$(dpkg-deb -f "${packages[0]}" Version)"
+              dpkg -r atuin
+              test ! -e /usr/bin/atuin
+            '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atuin-${{ matrix.suite }}-${{ matrix.arch }}
+          path: atuin/dist/*.deb
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/atuin/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: atuin-*
+          path: artifacts
+          merge-multiple: true
+      - name: Publish tested packages
+        working-directory: artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^atuin/v[0-9]+(\.[0-9]+)*-[0-9]+$ ]]
+          version="${TAG#atuin/v}"
+          packages=()
+          for suite in bookworm trixie sid noble; do
+            for arch in amd64 arm64; do
+              deb="atuin_${version}~${suite}_${arch}.deb"
+              test -f "$deb"
+              test "$(dpkg-deb -f "$deb" Version)" = "${version}~${suite}"
+              test "$(dpkg-deb -f "$deb" Architecture)" = "$arch"
+              packages+=("$deb")
+            done
+          done
+          sha256sum "${packages[@]}" > SHA256SUMS
+          gh release create "$TAG" "${packages[@]}" SHA256SUMS --repo "$REPOSITORY" \
+            --title "$TAG" --latest=false --verify-tag
