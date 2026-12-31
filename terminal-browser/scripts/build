@@ -3,8 +3,14 @@ set -eu
 
 version=$1
 revision=$2
-arch=$3
-output=$4
+suite=$3
+arch=$4
+output=$5
+case "$suite" in
+    noble) t64=t64 ;;
+    bookworm) t64= ;;
+    *) printf 'Unsupported suite: %s\n' "$suite" >&2; exit 1 ;;
+esac
 case "$arch" in
     arm64) upstream_arch=arm64; sha=f9657b30120ff0bc7927d2302b4bece80e06550c30853657e39ee0b774617438 ;;
     amd64) upstream_arch=x64; sha=745c2ae5ec2cf67e4319ebda32eb4b5c04279a30c085f6124e2c9f967af5ecd5 ;;
@@ -51,7 +57,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: Brian Cosgrove <cosgroveb@users.noreply.github.com>
 Installed-Size: $size
-Depends: libasound2t64, libatk-bridge2.0-0t64, libatk1.0-0t64, libatomic1, libatspi2.0-0t64, libc6 (>= 2.34), libcairo2, libcups2t64, libdbus-1-3, libexpat1, libgbm1, libgcc-s1, libglib2.0-0t64, libgtk-3-0t64, libnspr4, libnss3, libpango-1.0-0, libstdc++6, libudev1, libx11-6, libxcb1, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxkbcommon0, libxrandr2
+Depends: libasound2${t64}, libatk-bridge2.0-0${t64}, libatk1.0-0${t64}, libatomic1, libatspi2.0-0${t64}, libc6 (>= 2.34), libcairo2, libcups2${t64}, libdbus-1-3, libexpat1, libgbm1, libgcc-s1, libglib2.0-0${t64}, libgtk-3-0${t64}, libnspr4, libnss3, libpango-1.0-0, libstdc++6, libudev1, libx11-6, libxcb1, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxkbcommon0, libxrandr2
 Recommends: ca-certificates, fonts-liberation
 Homepage: https://github.com/zenbu-labs/terminal-browser
 Description: Chromium web browser for a terminal pane

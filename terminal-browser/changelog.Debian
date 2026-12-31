@@ -1,4 +1,4 @@
-terminal-browser (0.20.0-1) noble; urgency=medium
+terminal-browser (0.20.0-1) unstable; urgency=medium
 
   * Package the upstream Linux release.
 

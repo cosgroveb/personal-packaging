@@ -14,16 +14,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        suite: [noble, bookworm]
         arch: [amd64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
-      - run: make terminal-browser test ARCH="$ARCH"
+      - run: make terminal-browser test SUITE="$SUITE" ARCH="$ARCH"
         env:
+          SUITE: ${{ matrix.suite }}
           ARCH: ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: terminal-browser-noble-${{ matrix.arch }}
+          name: terminal-browser-${{ matrix.suite }}-${{ matrix.arch }}
           path: terminal-browser/dist/*.deb
           if-no-files-found: error
   release:
@@ -36,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: terminal-browser-noble-*
+          pattern: terminal-browser-*
           path: artifacts
           merge-multiple: true
       - name: Publish packages
@@ -47,5 +49,11 @@ jobs:
           version=$(make --no-print-directory -s terminal-browser version)
           test "$TAG" = "terminal-browser/v$version"
           cd artifacts
-          sha256sum "terminal-browser_${version}_noble_amd64.deb" "terminal-browser_${version}_noble_arm64.deb" > SHA256SUMS
-          gh release create "$TAG" ./*.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$TAG" --latest=false --verify-tag
+          packages=(
+            "terminal-browser_${version}_bookworm_amd64.deb"
+            "terminal-browser_${version}_bookworm_arm64.deb"
+            "terminal-browser_${version}_noble_amd64.deb"
+            "terminal-browser_${version}_noble_arm64.deb"
+          )
+          sha256sum "${packages[@]}" > SHA256SUMS
+          gh release create "$TAG" "${packages[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$TAG" --latest=false --verify-tag
