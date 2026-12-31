@@ -7,7 +7,7 @@ binary `.deb` for `amd64` or `arm64`.
 
 ## Build and install
 
-Run the build on the target suite with Git, Cargo, `dpkg-dev`, `build-essential`,
+Run the build from the repository root on the target suite with Git, Cargo, `dpkg-dev`, `build-essential`,
 `pkg-config`, and `zlib1g-dev`. Install the Rust toolchain in `package.env`
 when you build without rustup.
 
@@ -30,8 +30,8 @@ installing a package.
 
 ```sh
 gh release download jj-starship/v0.7.1 --repo cosgroveb/personal-packaging
-sha256sum -c SHA256SUMS
-sudo apt install ./jj-starship_0.7.1-1.noble_arm64.deb
+sha256sum -c SHA256SUMS &&
+  sudo apt install ./jj-starship_0.7.1-1.noble_arm64.deb
 ```
 
 ## Update the upstream version

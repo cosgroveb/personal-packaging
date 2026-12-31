@@ -5,7 +5,8 @@ release archives.
 The package keeps the Node and Electron bundle under
 `/usr/lib/terminal-browser` and links the launcher from `/usr/bin`.
 
-Run `make terminal-browser build` on Linux with curl, Python 3, and dpkg-deb.
+Run `make terminal-browser build` from the repository root on Linux with curl,
+Python 3, and dpkg-deb. The build writes the package to `terminal-browser/dist/`.
 Set `SUITE=bookworm` for Debian 12. Set `ARCH=amd64` or `ARCH=arm64` to build for
 a specific architecture.
 Run `make terminal-browser test` with Docker on a matching architecture to

@@ -11,13 +11,14 @@ and download the package for your suite and architecture with its
 `SHA256SUMS`. For example, on Ubuntu Noble arm64:
 
 ```sh
-grep -F '  atuin_18.20.0-1~noble_arm64.deb' SHA256SUMS | sha256sum -c -
-sudo apt install ./atuin_18.20.0-1~noble_arm64.deb
+grep -F '  atuin_18.20.0-1~noble_arm64.deb' SHA256SUMS | sha256sum -c - &&
+  sudo apt install ./atuin_18.20.0-1~noble_arm64.deb
 atuin --version
 ```
 
 Debian's `18.20.0+ds-1` sorts above the local `18.20.0-1~sid` version. Use an
-APT pin if the machine must keep the upstream build. Upgrade through APT.
+APT pin to control version selection if the machine must keep the upstream
+build. Upgrade through APT.
 
 Add `eval "$(atuin init zsh)"` to your zsh configuration,
 `eval "$(atuin init bash)"` for Bash, or `atuin init fish | source` for fish.

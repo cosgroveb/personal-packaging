@@ -14,8 +14,8 @@ mkdir gbrain-deb-0.60.453.0
 gh release download gbrain/v0.60.453.0 \
   --repo cosgroveb/personal-packaging \
   --dir gbrain-deb-0.60.453.0
-(cd gbrain-deb-0.60.453.0 && sha256sum -c SHA256SUMS)
-sudo apt install ./gbrain-deb-0.60.453.0/gbrain_0.60.453.0-1.noble_arm64.deb
+(cd gbrain-deb-0.60.453.0 && sha256sum -c SHA256SUMS) &&
+  sudo apt install ./gbrain-deb-0.60.453.0/gbrain_0.60.453.0-1.noble_arm64.deb
 ```
 
 Replace `noble_arm64` with one of the published suite and architecture pairs.
@@ -24,9 +24,10 @@ filenames use `0.60.453.0-1.<suite>`.
 
 ## Build locally
 
-Run these commands from the repository root on Linux. Install the pinned Bun
-version and use the suite that matches your local build environment. The build
-also requires `git`, `dpkg-deb`, `gzip`, Node.js, and `make`.
+Run these commands from the repository root on Ubuntu Noble arm64. The build
+requires `mise` to install the pinned Bun version, plus `git`, `dpkg-deb`,
+`gzip`, Node.js, and `make`. Set `SUITE` for a different target environment
+and use the generated filename for that suite and architecture.
 
 ```sh
 . gbrain/packaging/pins.env
@@ -69,7 +70,7 @@ Each package installs:
 The package contains unmodified upstream GBrain code and its compiled Bun
 runtime. Manage client configuration outside the package.
 
-Lintian's embedded-library overrides cover libjpeg in Bun and libxml2 in
+Lintian checks Debian packages. Its embedded-library overrides cover libjpeg in Bun and libxml2 in
 PGLite's WebAssembly module. Bun `1.4.4` also produces the existing PIE,
 RELRO and BINDNOW hardening findings.
 The executable stays unstripped because GNU strip removes Bun's
@@ -97,7 +98,7 @@ gh workflow run gbrain.yml --repo cosgroveb/personal-packaging --ref main
 gh run list --repo cosgroveb/personal-packaging --workflow gbrain.yml --event workflow_dispatch
 ```
 
-Use `gh run watch RUN_ID --repo cosgroveb/personal-packaging --exit-status`
+Use `gh run watch <run-id> --repo cosgroveb/personal-packaging --exit-status`
 with the matching run ID. A trial run can override `upstream_ref` and
 `package_revision`. Use the committed pins for the release.
 
