@@ -29,7 +29,7 @@ the release assets into an empty directory and check their hashes before
 installing a package.
 
 ```sh
-gh release download jj-starship/v0.7.1-1 --repo cosgroveb/personal-packaging
+gh release download jj-starship/v0.7.1 --repo cosgroveb/personal-packaging
 sha256sum -c SHA256SUMS
 sudo apt install ./jj-starship_0.7.1-1.noble_arm64.deb
 ```
@@ -47,8 +47,9 @@ sudo apt install ./jj-starship_0.7.1-1.noble_arm64.deb
    both inputs blank to test the checked-in pins. Wait for the eight
    suite and architecture jobs to pass. You can supply a candidate
    `upstream_ref` or `package_revision` to test before updating the pins.
-3. Tag the tested commit and push that tag. For upstream v0.7.1 and revision
-   1, use `git tag -a jj-starship/v0.7.1-1 -m "Release jj-starship 0.7.1-1"`
+3. Copy the commit SHA from the successful workflow run. For upstream v0.7.1
+   and revision 1, use
+   `git tag -a jj-starship/v0.7.1-1 <verified-commit> -m "Release jj-starship 0.7.1-1"`
    and `git push origin refs/tags/jj-starship/v0.7.1-1`. The tag run repeats
    the builds and tests before publishing the eight packages and
    `SHA256SUMS`. Check the release by its full tag.

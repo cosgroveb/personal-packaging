@@ -15,8 +15,10 @@ Run `make` to list packages. Run `make live-serve help` for package commands.
 1. Update the upstream pins and Debian revision using the package instructions.
    Review the upstream release and record any changes to the license, toolchain,
    runtime dependencies, or archive layout.
-2. Run the package checks. Push the change to main and check the package's
-   GitHub Actions build. Use the run's artifacts to try a package before release.
+2. Run the package checks and push the change to main. Dispatch GBrain or
+   jj-starship from its workflow page or use `gh workflow run <workflow>.yml
+   --ref main`. The other workflows run on a push to main. Check the run
+   for your commit and use its artifacts to try a package before release.
 3. From the verified commit on main, push the package tag described in its
    instructions. The tag run repeats the build and publishes the packages only
    after verification passes.
