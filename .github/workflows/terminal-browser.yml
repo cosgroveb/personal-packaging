@@ -1,0 +1,51 @@
+name: terminal-browser
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['terminal-browser/**', '.github/workflows/terminal-browser.yml']
+    tags: ['terminal-browser/v*']
+  pull_request:
+    paths: ['terminal-browser/**', '.github/workflows/terminal-browser.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make terminal-browser test ARCH="$ARCH"
+        env:
+          ARCH: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terminal-browser-noble-${{ matrix.arch }}
+          path: terminal-browser/dist/*.deb
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/terminal-browser/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: terminal-browser-noble-*
+          path: artifacts
+          merge-multiple: true
+      - name: Publish packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(make --no-print-directory -s terminal-browser version)
+          test "$TAG" = "terminal-browser/v$version"
+          cd artifacts
+          sha256sum "terminal-browser_${version}_noble_amd64.deb" "terminal-browser_${version}_noble_arm64.deb" > SHA256SUMS
+          gh release create "$TAG" ./*.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$TAG" --latest=false --verify-tag

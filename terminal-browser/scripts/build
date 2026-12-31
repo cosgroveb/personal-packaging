@@ -1,0 +1,62 @@
+#!/bin/sh
+set -eu
+
+version=$1
+revision=$2
+arch=$3
+output=$4
+case "$arch" in
+    arm64) upstream_arch=arm64; sha=f9657b30120ff0bc7927d2302b4bece80e06550c30853657e39ee0b774617438 ;;
+    amd64) upstream_arch=x64; sha=745c2ae5ec2cf67e4319ebda32eb4b5c04279a30c085f6124e2c9f967af5ecd5 ;;
+    *) printf 'Unsupported architecture: %s\n' "$arch" >&2; exit 1 ;;
+esac
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+archive=terminal-browser-linux-$upstream_arch.tar.gz
+curl -fLsS --retry 3 "https://github.com/zenbu-labs/terminal-browser/releases/download/v$version/$archive" -o "$work/upstream.tar.gz"
+printf '%s  %s\n' "$sha" "$work/upstream.tar.gz" | sha256sum -c -
+
+root=$work/package
+doc=$root/usr/share/doc/terminal-browser
+mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/lib" "$doc"
+python3 - "$work/upstream.tar.gz" "$root/usr/lib" <<'PYTHON'
+import sys
+import tarfile
+from pathlib import PurePosixPath
+
+with tarfile.open(sys.argv[1]) as archive:
+    members = archive.getmembers()
+    for member in members:
+        parts = PurePosixPath(member.name).parts
+        if not parts or parts[0] != "terminal-browser" or ".." in parts:
+            raise SystemExit(f"Unexpected path: {member.name}")
+        if not (member.isfile() or member.isdir()):
+            raise SystemExit(f"Unexpected member type: {member.name}")
+    archive.extractall(sys.argv[2], members, filter="data")
+PYTHON
+bundle=$root/usr/lib/terminal-browser
+test -x "$bundle/bin/terminal-browser"
+test -x "$bundle/electron/pixel"
+test "$(cat "$bundle/VERSION")" = "v$version"
+ln -s ../lib/terminal-browser/bin/terminal-browser "$root/usr/bin/terminal-browser"
+curl -fLsS --retry 3 "https://raw.githubusercontent.com/zenbu-labs/terminal-browser/v$version/LICENSE" -o "$doc/copyright"
+
+size=$(du -sk "$root/usr" | cut -f1)
+cat > "$root/DEBIAN/control" <<CONTROL
+Package: terminal-browser
+Version: $version-$revision
+Section: web
+Priority: optional
+Architecture: $arch
+Maintainer: Brian Cosgrove <cosgroveb@users.noreply.github.com>
+Installed-Size: $size
+Depends: libasound2t64, libatk-bridge2.0-0t64, libatk1.0-0t64, libatomic1, libatspi2.0-0t64, libc6 (>= 2.34), libcairo2, libcups2t64, libdbus-1-3, libexpat1, libgbm1, libgcc-s1, libglib2.0-0t64, libgtk-3-0t64, libnspr4, libnss3, libpango-1.0-0, libstdc++6, libudev1, libx11-6, libxcb1, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxkbcommon0, libxrandr2
+Recommends: ca-certificates, fonts-liberation
+Homepage: https://github.com/zenbu-labs/terminal-browser
+Description: Chromium web browser for a terminal pane
+ Terminal Browser renders web pages in graphics-capable terminals.
+CONTROL
+gzip -n -9 -c changelog.Debian > "$doc/changelog.Debian.gz"
+mkdir -p "$(dirname "$output")"
+dpkg-deb --build --root-owner-group "$root" "$output"

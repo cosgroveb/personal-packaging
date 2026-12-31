@@ -2,6 +2,34 @@
 
 Run `make` to list packages. Run `make live-serve help` for package commands.
 
+| Package | Upstream updates | GitHub Actions |
+| --- | --- | --- |
+| Atuin | [Atuin instructions](atuin/README.md) | [atuin](.github/workflows/atuin.yml) |
+| GBrain | [GBrain instructions](gbrain/README.md) | [gbrain](.github/workflows/gbrain.yml) |
+| jj-starship | [jj-starship instructions](jj-starship/README.md) | [jj-starship](.github/workflows/jj-starship.yml) |
+| live-serve | [live-serve instructions](#live-serve) | [live-serve](.github/workflows/live-serve.yml) |
+| terminal-browser | [terminal-browser instructions](terminal-browser/README.md) | [terminal-browser](.github/workflows/terminal-browser.yml) |
+
+## Package an upstream update
+
+1. Update the upstream pins and Debian revision using the package instructions.
+   Review the upstream release and record any changes to the license, toolchain,
+   runtime dependencies, or archive layout.
+2. Run the package checks. Push the change to main and check the package's
+   GitHub Actions build. Use the run's artifacts to try a package before release.
+3. From the verified commit on main, push the package tag described in its
+   instructions. The tag run repeats the build and publishes the packages only
+   after verification passes.
+4. Open the release for that exact tag. Download the packages and `SHA256SUMS`
+   together, run `sha256sum -c SHA256SUMS`, then install the package for your
+   Linux release and architecture with `apt install ./<filename>.deb`.
+
+Preserved releases from the standalone repositories use the
+[`gbrain/v0.42.65.0`](https://github.com/cosgroveb/personal-packaging/releases/tag/gbrain/v0.42.65.0),
+[`gbrain/v0.60.453.0`](https://github.com/cosgroveb/personal-packaging/releases/tag/gbrain/v0.60.453.0),
+and [`jj-starship/v0.7.1`](https://github.com/cosgroveb/personal-packaging/releases/tag/jj-starship/v0.7.1)
+tags.
+
 ## live-serve
 
 Build Debian packages from the pinned upstream Linux binaries inside the target containers:
