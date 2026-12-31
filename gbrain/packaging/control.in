@@ -1,0 +1,13 @@
+Package: gbrain
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: @ARCH@
+Maintainer: Brian Cosgrove <cosgroveb@users.noreply.github.com>
+Depends: ca-certificates, libc6
+Homepage: https://github.com/garrytan/gbrain
+Description: Postgres-native personal knowledge brain CLI
+ GBrain is a personal knowledge CLI with hybrid search and MCP support.
+ .
+ This private binary package is built from pinned upstream GBrain source. It
+ is not a Debian archive source package.

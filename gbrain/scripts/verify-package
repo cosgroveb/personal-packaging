@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$#" -ne 6 ]; then
+  printf 'usage: %s PATH VERSION REVISION SUITE ARCH BUN_VERSION\n' "$0" >&2
+  exit 2
+fi
+
+deb="$1"
+version="$2"
+revision="$3"
+suite="$4"
+arch="$5"
+bun_version="$6"
+
+require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    printf 'missing required command: %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+check_equal() {
+  local actual="$1"
+  local expected="$2"
+  local field="$3"
+
+  if [ "$actual" != "$expected" ]; then
+    printf '%s mismatch: expected %s, got %s\n' "$field" "$expected" "$actual" >&2
+    exit 1
+  fi
+}
+
+require_command dpkg-deb
+require_command find
+require_command md5sum
+require_command mktemp
+require_command rm
+
+if [ ! -f "$deb" ]; then
+  printf 'package does not exist: %s\n' "$deb" >&2
+  exit 1
+fi
+
+check_equal "$(dpkg-deb -f "$deb" Package)" "gbrain" "package name"
+check_equal \
+  "$(dpkg-deb -f "$deb" Version)" \
+  "${version}-${revision}~${suite}" \
+  "package version"
+check_equal "$(dpkg-deb -f "$deb" Architecture)" "$arch" "architecture"
+check_equal \
+  "$(dpkg-deb -f "$deb" Depends)" \
+  "ca-certificates, libc6" \
+  "dependencies"
+
+tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/gbrain-package-verify.XXXXXX")"
+cleanup() {
+  rm -rf -- "$tmpdir"
+}
+trap cleanup EXIT
+
+dpkg-deb -x "$deb" "$tmpdir/root"
+dpkg-deb -e "$deb" "$tmpdir/control"
+
+if [ ! -d "$tmpdir/control" ] || [ -L "$tmpdir/control" ]; then
+  printf 'control archive root is not a directory\n' >&2
+  exit 1
+fi
+
+unexpected_control_symlink="$(find "$tmpdir/control" -type l -print -quit)"
+if [ -n "$unexpected_control_symlink" ]; then
+  printf 'control archive contains a symlink: %s\n' \
+    "$unexpected_control_symlink" >&2
+  exit 1
+fi
+
+unexpected_control_path=
+while IFS= read -r -d '' control_path; do
+  relative_control_path="${control_path#"$tmpdir/control/"}"
+  case "$relative_control_path" in
+    control | md5sums)
+      ;;
+    *)
+      unexpected_control_path="$relative_control_path"
+      break
+      ;;
+  esac
+done < <(find "$tmpdir/control" -mindepth 1 -print0)
+
+if [ -n "$unexpected_control_path" ]; then
+  printf 'unexpected control archive path: %s\n' \
+    "$unexpected_control_path" >&2
+  exit 1
+fi
+
+if [ ! -f "$tmpdir/control/control" ]; then
+  printf 'control archive is missing regular file: control\n' >&2
+  exit 1
+fi
+if [ ! -f "$tmpdir/control/md5sums" ]; then
+  printf 'control archive is missing regular file: md5sums\n' >&2
+  exit 1
+fi
+
+binary="$tmpdir/root/usr/bin/gbrain"
+unexpected_symlink="$(find "$tmpdir/root" -type l -print -quit)"
+if [ -n "$unexpected_symlink" ]; then
+  printf 'package payload contains a symlink: %s\n' "$unexpected_symlink" >&2
+  exit 1
+fi
+
+unexpected_payload=
+while IFS= read -r -d '' payload_path; do
+  relative_path="${payload_path#"$tmpdir/root/"}"
+  case "$relative_path" in
+    usr | \
+    usr/bin | \
+    usr/bin/gbrain | \
+    usr/share | \
+    usr/share/doc | \
+    usr/share/doc/gbrain | \
+    usr/share/doc/gbrain/README.md | \
+    usr/share/doc/gbrain/changelog.Debian.gz | \
+    usr/share/doc/gbrain/copyright | \
+    usr/share/lintian | \
+    usr/share/lintian/overrides | \
+    usr/share/lintian/overrides/gbrain | \
+    usr/share/man | \
+    usr/share/man/man1 | \
+    usr/share/man/man1/gbrain.1.gz)
+      ;;
+    *)
+      unexpected_payload="$relative_path"
+      break
+      ;;
+  esac
+done < <(find "$tmpdir/root" -mindepth 1 -print0)
+
+if [ -n "$unexpected_payload" ]; then
+  printf 'unexpected package payload path: %s\n' "$unexpected_payload" >&2
+  exit 1
+fi
+
+test -x "$binary"
+test -f "$tmpdir/root/usr/share/doc/gbrain/copyright"
+test -f "$tmpdir/root/usr/share/doc/gbrain/README.md"
+test -f "$tmpdir/root/usr/share/doc/gbrain/changelog.Debian.gz"
+test -f "$tmpdir/root/usr/share/lintian/overrides/gbrain"
+test -f "$tmpdir/root/usr/share/man/man1/gbrain.1.gz"
+
+unexpected_dir_mode="$(find "$tmpdir/root" -type d ! -perm 0755 -print -quit)"
+if [ -n "$unexpected_dir_mode" ]; then
+  printf 'directory mode mismatch: %s\n' "$unexpected_dir_mode" >&2
+  exit 1
+fi
+
+unexpected_file_mode="$(
+  find "$tmpdir/root" -type f \
+    ! -path "$binary" \
+    ! -perm 0644 \
+    -print -quit
+)"
+if [ -n "$unexpected_file_mode" ]; then
+  printf 'file mode mismatch: %s\n' "$unexpected_file_mode" >&2
+  exit 1
+fi
+
+unexpected_binary_mode="$(find "$binary" ! -perm 0755 -print -quit)"
+if [ -n "$unexpected_binary_mode" ]; then
+  printf 'binary mode mismatch: %s\n' "$unexpected_binary_mode" >&2
+  exit 1
+fi
+
+(cd "$tmpdir/root" && md5sum --check ../control/md5sums >/dev/null)
+
+check_equal "$("$binary" --version)" "gbrain $version" "GBrain version"
+check_equal \
+  "$(BUN_BE_BUN=1 "$binary" --version)" \
+  "$bun_version" \
+  "embedded Bun version"

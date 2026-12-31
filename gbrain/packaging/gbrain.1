@@ -1,0 +1,39 @@
+.TH GBRAIN 1
+.SH NAME
+gbrain \- personal knowledge brain command-line client
+.SH SYNOPSIS
+.B gbrain
+.RI [ "GLOBAL OPTIONS" ]
+.I COMMAND
+.RI [ "COMMAND OPTIONS" ]
+.SH DESCRIPTION
+.B gbrain
+searches, reads, and manages a GBrain knowledge store.
+.PP
+This package installs the upstream executable without initializing a brain.
+Remote configuration must be supplied separately.
+.SH OPTIONS
+.TP
+.B --help
+Show upstream command help.
+.TP
+.B --version
+Show upstream version information.
+.SH EXAMPLES
+.TP
+Search the configured remote brain:
+.B gbrain search "target session attrs"
+.TP
+Run a hybrid query:
+.B gbrain query "How does thin-client routing work?"
+.TP
+Read a page by slug:
+.B gbrain get project-metadata/example
+.TP
+Check thin-client configuration:
+.B gbrain doctor --json
+.SH SEE ALSO
+Upstream documentation is available at
+https://github.com/garrytan/gbrain.
+.SH AUTHOR
+GBrain is written by Garry Tan and contributors.

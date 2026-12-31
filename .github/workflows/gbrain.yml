@@ -1,0 +1,141 @@
+name: gbrain
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: Exact GBrain commit for a trial build
+        type: string
+      package_revision:
+        description: Debian package revision for a trial build
+        type: string
+  push:
+    tags:
+      - gbrain/v*
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.target.suite }} ${{ matrix.runner.arch }}
+    runs-on: ${{ matrix.runner.label }}
+    container:
+      image: ${{ matrix.target.image }}
+      options: --init
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - suite: bookworm
+            image: debian:bookworm
+          - suite: trixie
+            image: debian:trixie
+          - suite: sid
+            image: debian:sid
+          - suite: noble
+            image: ubuntu:noble
+        runner:
+          - arch: amd64
+            label: ubuntu-latest
+          - arch: arm64
+            label: ubuntu-24.04-arm
+
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates \
+            curl \
+            dpkg-dev \
+            file \
+            git \
+            gzip \
+            libc-bin \
+            lintian \
+            nodejs \
+            xz-utils
+
+      - name: Check out packaging repository
+        uses: actions/checkout@v4
+
+      - name: Read build pins
+        id: pins
+        working-directory: gbrain
+        run: |
+          . ./packaging/pins.env
+          printf 'bun-version=%s\n' "$PINNED_BUN_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.pins.outputs.bun-version }}
+
+      - name: Build and verify package
+        working-directory: gbrain
+        env:
+          SUITE: ${{ matrix.target.suite }}
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+          PACKAGE_REVISION: ${{ inputs.package_revision }}
+          EXPECTED_ARCH: ${{ matrix.runner.arch }}
+        run: |
+          . ./packaging/pins.env
+          revision="${PACKAGE_REVISION:-$PINNED_PACKAGE_REVISION}"
+          actual_arch="$(dpkg --print-architecture)"
+          if [ "$actual_arch" != "$EXPECTED_ARCH" ]; then
+            printf 'runner architecture mismatch: expected %s, got %s\n' \
+              "$EXPECTED_ARCH" "$actual_arch" >&2
+            exit 1
+          fi
+          scripts/build-package
+          deb="dist/gbrain_${PINNED_UPSTREAM_VERSION}-${revision}.${SUITE}_${actual_arch}.deb"
+          lintian -iIEcv --pedantic --color auto "$deb"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gbrain-${{ matrix.target.suite }}-${{ matrix.runner.arch }}
+          path: gbrain/dist/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/gbrain/v')
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: gbrain-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          . gbrain/packaging/pins.env
+          expected_tag="gbrain/v$PINNED_UPSTREAM_VERSION"
+          if [ "$PINNED_PACKAGE_REVISION" != 1 ]; then
+            expected_tag="$expected_tag-$PINNED_PACKAGE_REVISION"
+          fi
+          if [ "$TAG" != "$expected_tag" ]; then
+            printf 'release tag mismatch: expected %s, got %s\n' "$expected_tag" "$TAG" >&2
+            exit 1
+          fi
+          cd dist
+          for suite in bookworm trixie sid noble; do
+            for arch in amd64 arm64; do
+              test -s "gbrain_${PINNED_UPSTREAM_VERSION}-${PINNED_PACKAGE_REVISION}.${suite}_${arch}.deb"
+            done
+          done
+          sha256sum ./*.deb > SHA256SUMS
+          gh release create "$TAG" ./*.deb SHA256SUMS --title "$TAG" --latest=false --verify-tag

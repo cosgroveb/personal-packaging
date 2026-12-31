@@ -1,0 +1,8 @@
+# bun --compile stores the application entrypoint and virtual filesystem in ELF
+# data that GNU strip removes. A stripped binary falls back to Bun CLI mode.
+gbrain: unstripped-binary-or-object [usr/bin/gbrain]
+
+# This private standalone package retains upstream's bundled runtimes.
+# Bun contains libjpeg; PGLite's WebAssembly module contains libxml2.
+gbrain: embedded-library libjpeg [usr/bin/gbrain]
+gbrain: embedded-library libxml2 [usr/bin/gbrain]

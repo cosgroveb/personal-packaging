@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../packaging/pins.env
+. "$ROOT_DIR/packaging/pins.env"
+
+PACKAGE_NAME="gbrain"
+UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/garrytan/gbrain.git}"
+UPSTREAM_REF="${UPSTREAM_REF:-$PINNED_UPSTREAM_REF}"
+EXPECTED_UPSTREAM_VERSION="${EXPECTED_UPSTREAM_VERSION:-$PINNED_UPSTREAM_VERSION}"
+PACKAGE_REVISION="${PACKAGE_REVISION:-$PINNED_PACKAGE_REVISION}"
+BUN_VERSION="${BUN_VERSION:-$PINNED_BUN_VERSION}"
+
+default_suite() {
+  local suite
+
+  if [ -r /etc/os-release ]; then
+    suite="$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release | tr -d '"' | head -n 1)"
+  fi
+
+  printf '%s' "${suite:-sid}"
+}
+
+SUITE="${SUITE:-$(default_suite)}"
+BUILD_DIR="${BUILD_DIR:-$ROOT_DIR/build}"
+DIST_DIR="${DIST_DIR:-$ROOT_DIR/dist}"
+
+require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    printf 'missing required command: %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+die() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+
+package_arch() {
+  dpkg --print-architecture
+}
+
+replace_token() {
+  local token="$1"
+  local value="$2"
+  local file="$3"
+
+  sed -i "s|@$token@|$value|g" "$file"
+}
+
+require_command bun
+require_command date
+require_command dpkg
+require_command dpkg-deb
+require_command find
+require_command git
+require_command gzip
+require_command head
+require_command install
+require_command md5sum
+require_command node
+require_command sed
+require_command sort
+require_command tr
+
+case "$SUITE" in
+  bookworm | trixie | sid | noble) ;;
+  *) die "unsupported suite: $SUITE" ;;
+esac
+
+if [[ ! "$UPSTREAM_REF" =~ ^[0-9a-f]{40}$ ]]; then
+  die "upstream ref must be a full lowercase commit SHA: $UPSTREAM_REF"
+fi
+
+if [[ ! "$PACKAGE_REVISION" =~ ^[0-9]+$ ]]; then
+  die "package revision must be numeric: $PACKAGE_REVISION"
+fi
+
+actual_bun_version="$(bun --version)"
+if [ "$actual_bun_version" != "$BUN_VERSION" ]; then
+  die "Bun version mismatch: expected $BUN_VERSION, got $actual_bun_version"
+fi
+
+VERSION="${EXPECTED_UPSTREAM_VERSION}-${PACKAGE_REVISION}~${SUITE}"
+ARCH="$(package_arch)"
+WORK_DIR="$BUILD_DIR/${PACKAGE_NAME}-${UPSTREAM_REF//\//-}-${SUITE}-${ARCH}"
+SRC_DIR="$WORK_DIR/src"
+PKG_DIR="$WORK_DIR/pkg"
+DEB_PATH="$DIST_DIR/${PACKAGE_NAME}_${EXPECTED_UPSTREAM_VERSION}-${PACKAGE_REVISION}.${SUITE}_${ARCH}.deb"
+
+rm -rf -- "$WORK_DIR"
+mkdir -p "$SRC_DIR" "$PKG_DIR" "$DIST_DIR"
+
+git -C "$SRC_DIR" init --quiet
+git -C "$SRC_DIR" remote add origin "$UPSTREAM_REPO"
+git -C "$SRC_DIR" fetch --depth 1 origin "$UPSTREAM_REF"
+git -C "$SRC_DIR" checkout --quiet FETCH_HEAD
+
+actual_ref="$(git -C "$SRC_DIR" rev-parse HEAD)"
+if [ "$actual_ref" != "$UPSTREAM_REF" ]; then
+  die "upstream commit mismatch: expected $UPSTREAM_REF, got $actual_ref"
+fi
+
+actual_version="$(cd "$SRC_DIR" && bun -p 'require("./package.json").version')"
+if [ "$actual_version" != "$EXPECTED_UPSTREAM_VERSION" ]; then
+  die "upstream version mismatch: expected $EXPECTED_UPSTREAM_VERSION, got $actual_version"
+fi
+
+(cd "$SRC_DIR" && bun install --frozen-lockfile --ignore-scripts)
+(cd "$SRC_DIR" && bun run typecheck)
+(cd "$SRC_DIR" && bun test \
+  test/mcp-client.test.ts \
+  test/mcp-client-hardening.test.ts \
+  test/cli-dispatch-thin-client.test.ts \
+  test/thin-client-routing-audit.test.ts)
+(cd "$SRC_DIR" && bun test --max-concurrency=1 --timeout=60000 \
+  test/doctor-remote.serial.test.ts)
+(cd "$SRC_DIR/admin" && bun install --frozen-lockfile --ignore-scripts)
+(cd "$SRC_DIR" && bun run build:admin)
+(cd "$SRC_DIR" && bun run build)
+(cd "$SRC_DIR" && bun run check:wasm)
+(cd "$SRC_DIR" && bun scripts/native/verify.ts)
+(cd "$SRC_DIR" && bun scripts/native/compiled-smoke.ts --binary bin/gbrain)
+(cd "$SRC_DIR" && bun scripts/native/cli-persistence-smoke.ts --binary bin/gbrain)
+
+install -D -m 0755 "$SRC_DIR/bin/gbrain" "$PKG_DIR/usr/bin/gbrain"
+install -D -m 0644 "$SRC_DIR/README.md" "$PKG_DIR/usr/share/doc/gbrain/README.md"
+install -D -m 0644 "$ROOT_DIR/packaging/copyright" "$PKG_DIR/usr/share/doc/gbrain/copyright"
+install -D -m 0644 "$ROOT_DIR/packaging/control.in" "$PKG_DIR/DEBIAN/control"
+install -D -m 0644 "$ROOT_DIR/packaging/gbrain.1" "$PKG_DIR/usr/share/man/man1/gbrain.1"
+install -D -m 0644 \
+  "$ROOT_DIR/packaging/gbrain.lintian-overrides" \
+  "$PKG_DIR/usr/share/lintian/overrides/gbrain"
+
+cat >"$PKG_DIR/usr/share/doc/gbrain/changelog.Debian" <<EOF
+$PACKAGE_NAME ($VERSION) $SUITE; urgency=medium
+
+  * Build private binary package from upstream commit
+    $UPSTREAM_REF.
+
+ -- Brian Cosgrove <cosgroveb@users.noreply.github.com>  $(date -R)
+EOF
+
+replace_token VERSION "$VERSION" "$PKG_DIR/DEBIAN/control"
+replace_token ARCH "$ARCH" "$PKG_DIR/DEBIAN/control"
+
+find "$PKG_DIR" -type d -exec chmod 0755 {} +
+gzip -9n "$PKG_DIR/usr/share/doc/gbrain/changelog.Debian"
+gzip -9n "$PKG_DIR/usr/share/man/man1/gbrain.1"
+find "$PKG_DIR" -type f -exec chmod 0644 {} +
+chmod 0755 "$PKG_DIR/usr/bin/gbrain"
+(
+  cd "$PKG_DIR"
+  find usr -type f -exec md5sum {} \; | sort -k 2 >DEBIAN/md5sums
+)
+chmod 0644 "$PKG_DIR/DEBIAN/md5sums"
+
+dpkg-deb --build --root-owner-group "$PKG_DIR" "$DEB_PATH"
+
+"$ROOT_DIR/scripts/verify-package" \
+  "$DEB_PATH" "$EXPECTED_UPSTREAM_VERSION" "$PACKAGE_REVISION" \
+  "$SUITE" "$ARCH" "$BUN_VERSION"
+printf '%s\n' "$DEB_PATH"
